@@ -1,10 +1,44 @@
-# Panoramix Web — Fase 1: motor en .NET 10
+# Panoramix Web
 
-Reescritura del marcador predictivo Panoramix (VB.NET, `panoramix.vb`) como servicio para Debian 13.
-Un solo motor maneja varias campañas. Predictivo (PHP) se usa tal cual, por sus mismos endpoints.
+Reescritura del marcador predictivo Panoramix (VB.NET, `panoramix.vb`) como servicio web para Debian 13.
+Un solo servicio maneja varias campañas y sirve la pantalla de control en el navegador.
+Predictivo (PHP) se usa tal cual, por sus mismos endpoints.
 
-Esta fase **no tiene pantalla de control**: solo expone estado de lectura en `http://127.0.0.1:5080`.
-La web con login, roles y botones es la Fase 2.
+- **Fase 1:** motor en .NET 10 (cálculo de ritmo, control de crucero, llamadas, AMI, Predictivo).
+- **Fase 2:** web en Vue 3 con login, roles, controles, bitácora y tiempo real.
+
+## La web
+
+| Pantalla | Qué hace | Quién |
+| --- | --- | --- |
+| Campañas | Tarjetas con contestación, disponibles, activas y sin agente de cada campaña, en vivo | Todos (solo sus campañas) |
+| Campaña | Lo que era la ventana de Panoramix: iniciar/detener, crucero, overdial, colgador, balanceo de carriers, grabadora, reset, contadores, gráfica de contestación, llamadas y agentes | Ver: todos · Cambiar: Supervisor y Admin |
+| Bitácora | Quién cambió qué y cuándo | Supervisor y Admin |
+| Usuarios | Alta, baja, rol, campañas asignadas, activar/desactivar, cambio de contraseña | Admin |
+| Mi cuenta | Cambiar la propia contraseña | Todos |
+
+Roles: **Admin** (todo), **Supervisor** (controla campañas), **Monitor** (solo ve). A un Supervisor o Monitor
+se le pueden asignar campañas específicas; sin asignación ve todas.
+
+Seguridad: contraseñas con PBKDF2-SHA256, cookie `HttpOnly` + `SameSite=Strict`, encabezado anti-CSRF en cada cambio,
+límite de 10 intentos de login cada 5 minutos por IP, y cambios de rol o desactivación que aplican de inmediato.
+Usuarios en `users.json` y bitácora en `audit.jsonl` dentro de `Panoramix:DataDirectory`.
+
+**Primer usuario:** al arrancar sin usuarios, si existe `Panoramix__BootstrapAdminPassword`, se crea `admin` con esa
+contraseña (10 caracteres o más, letras y números). Entra, cámbiala en *Mi cuenta* y quita la variable.
+
+## Modo simulación
+
+Para capacitar o probar la web sin marcar a nadie:
+
+```bash
+cd src/Panoramix.Engine
+ASPNETCORE_ENVIRONMENT=Simulacion Panoramix__BootstrapAdminPassword=Prueba12345 dotnet run
+# abrir http://127.0.0.1:5080  (usuario admin)
+```
+
+Usa `appsettings.Simulacion.json`: dos campañas con 12 agentes simulados. Asterisk y Predictivo son simulados
+(`src/Panoramix.Engine/Simulation`); el motor, el crucero y la web son los reales.
 
 ## Estructura
 
@@ -16,7 +50,12 @@ src/Panoramix.Core/          Lógica pura, sin red (se puede probar sin Asterisk
   Calls/CallLogic.cs         Port de HandleAsteriskEvent: estados, colgados y hangcodes
   Ami/AmiMessage.cs          Lectura de eventos y armado de comandos AMI
   Predictivo/                Contrato con los PHP de Predictivo
-src/Panoramix.Engine/        Servicio que corre siempre
+src/Panoramix.Web/           Pantallas en Vue 3 (se compilan a src/Panoramix.Engine/wwwroot)
+src/Panoramix.Engine/        Servicio que corre siempre y sirve la web
+  Api/Endpoints.cs           API: sesión, controles de campaña, bitácora, usuarios
+  Security/Users.cs          Usuarios, roles y contraseñas
+  Services/LiveUpdates.cs    Tiempo real (SignalR) e histórico de la última hora
+  Simulation/                Asterisk y Predictivo simulados
   Infrastructure/            Conexión AMI (5038/5039) y cliente HTTP de Predictivo
   Services/CampaignEngine.cs Port de los 7 hilos de DialerEngine para UNA campaña
   Services/EngineHost.cs     Arranca todas las campañas configuradas
@@ -39,9 +78,14 @@ Equivalencias con el original:
 
 ## Compilar y probar
 
-Requiere el SDK de .NET 10 (`apt install dotnet-sdk-10.0` en Debian 13 con el repositorio de Microsoft).
+Requiere el SDK de .NET 10 (`apt install dotnet-sdk-10.0` en Debian 13 con el repositorio de Microsoft)
+y, solo para modificar las pantallas, Node.js 20 o más nuevo.
 
 ```bash
+# Pantallas (solo si cambiaste algo en src/Panoramix.Web; el resultado compilado ya viene en wwwroot)
+cd src/Panoramix.Web && npm install && npm run build && cd ../..
+# Para editar pantallas con recarga instantánea: deja el motor corriendo y en otra terminal `npm run dev`
+
 dotnet build
 dotnet run --project tests/Panoramix.Tests          # todas las pruebas
 dotnet run --project tests/Panoramix.Tests -- Crucero  # solo las que contienen "Crucero"
@@ -64,7 +108,7 @@ Panoramix__AsteriskServers__nodo1030__Username=...
 Panoramix__AsteriskServers__nodo1030__Secret=...
 ```
 
-Las campañas arrancan **detenidas**. En la Fase 2 se inician desde la web.
+Las campañas arrancan **detenidas**; alguien con rol Supervisor o Admin las inicia desde la web.
 
 ## Instalar en Debian 13
 
@@ -72,11 +116,14 @@ Las campañas arrancan **detenidas**. En la Fase 2 se inician desde la web.
 dotnet publish src/Panoramix.Engine -c Release -o /opt/panoramix
 sudo useradd --system --home /opt/panoramix panoramix
 sudo cp deploy/panoramix.service /etc/systemd/system/
-sudo install -m 600 -o panoramix /dev/null /etc/panoramix.env   # aquí van las contraseñas
+sudo install -d -o panoramix /var/lib/panoramix
+sudo install -m 600 -o panoramix deploy/panoramix.env.example /etc/panoramix.env   # llenar contraseñas
 sudo systemctl daemon-reload && sudo systemctl enable --now panoramix
 journalctl -u panoramix -f
-curl http://127.0.0.1:5080/api/campaigns
 ```
+
+Para entrar desde otras máquinas, poner nginx con HTTPS delante (`deploy/nginx-panoramix.conf`).
+El motor sigue escuchando solo en `127.0.0.1:5080`.
 
 El servidor necesita llegar a Asterisk (5038 y 5039) y a los servidores de Predictivo (172.43.62.113 y 172.43.62.102).
 
@@ -110,12 +157,11 @@ Cada uno tiene una prueba con el prefijo `Correccion_` o un comentario `CORRECCI
 | 22 | Cada evento AMI se copiaba a todas las llamadas activas | Carga alta con 240 líneas | Índices por CallerID, Uniqueid y canal |
 | 23 | Usuario y contraseña AMI en el código | Riesgo de seguridad | Variables de entorno |
 
-Cambio a confirmar: en modo normal el original no esperaba después de la 3.ª llamada de cada ciclo
-(`If a <> startcalls And a <> 3`). Aquí la espera es igual entre todas. Si era intencional, se restaura en una línea.
+Decisión de diseño: en modo normal el original no esperaba después de la 3.ª llamada de cada ciclo
+(`If a <> startcalls And a <> 3`), mandando las llamadas 3 y 4 juntas. Aquí la espera es igual entre todas
+(`InterDialingDelayMs`): ráfagas así son lo que los comentarios del original culpan de "ringings pegados" con algunos carriers.
 
-## Pendiente (Fase 2)
+## Pendiente
 
-- Web con login, usuarios y roles; endpoints de control (iniciar, detener, crucero, overdial, timbrado, carrier, grabadora, reset).
-- Actualización en tiempo real (SignalR) y pantalla equivalente a la GUI.
-- Probar contra un Asterisk de pruebas antes de cualquier campaña real.
+- Probar contra un Asterisk de pruebas antes de cualquier campaña real (Fase 3: piloto en paralelo con el .exe).
 - Fuera de este repo, en Predictivo: cambiar las contraseñas que están en `connections/*.php`.

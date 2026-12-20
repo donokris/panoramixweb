@@ -4,3 +4,6 @@ obj/
 *.user
 appsettings.*.local.json
 *.env
+node_modules/
+data/
+data-simulacion/
