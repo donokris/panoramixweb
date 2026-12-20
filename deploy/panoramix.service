@@ -1,0 +1,19 @@
+[Unit]
+Description=Panoramix - motor de marcacion predictiva
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=panoramix
+WorkingDirectory=/opt/panoramix
+ExecStart=/usr/bin/dotnet /opt/panoramix/Panoramix.Engine.dll
+EnvironmentFile=/etc/panoramix.env
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Restart=always
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

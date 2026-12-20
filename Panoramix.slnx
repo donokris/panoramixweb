@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Panoramix.Core/Panoramix.Core.csproj" />
+    <Project Path="src/Panoramix.Engine/Panoramix.Engine.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Panoramix.Tests/Panoramix.Tests.csproj" />
+  </Folder>
+</Solution>
