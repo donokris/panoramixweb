@@ -87,7 +87,8 @@ public static class Endpoints
             // El boton "Help" de la GUI: datos de conexion, sin contrasenas.
             return Results.Ok(new
             {
-                o.Id, o.DisplayName, o.CampaignNumber, o.Center, o.CostCenter, o.AsteriskNodeId, o.AsteriskServer,
+                o.Id, o.DisplayName, o.CampaignNumber, o.Center, o.CostCenter, o.AsteriskNodeId, o.AsteriskHost,
+                Predictivo = o.PredictivoFolder, Gateways = o.GatewayInfo,
                 Carrier1 = o.Carrier1.Suffix, Carrier2 = o.Carrier2.Suffix, o.MaxLines, o.MaxValidation,
                 DialMode = o.DialMode.ToString(), o.InterDialingDelayMs, o.PredictiveOnPbx,
             });

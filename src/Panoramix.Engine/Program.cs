@@ -23,6 +23,8 @@ builder.Services.AddSingleton<CampaignRegistry>();
 builder.Services.AddSingleton<CampaignHistory>();
 builder.Services.AddSingleton(new UserStore(Path.Combine(dataDir, "users.json")));
 builder.Services.AddSingleton(new AuditLog(Path.Combine(dataDir, "audit.jsonl")));
+builder.Services.AddSingleton(new CampaignStore(Path.Combine(dataDir, "campaigns.json")));
+builder.Services.AddSingleton<CampaignManager>();
 builder.Services.AddHttpClient<IPredictivoClient, PredictivoHttpClient>(http => http.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddHostedService<EngineHost>();
 builder.Services.AddHostedService<LiveBroadcaster>();
@@ -96,6 +98,7 @@ app.Use(async (ctx, next) =>
 
 app.MapGet("/health", (CampaignRegistry r) => Results.Ok(new { status = "ok", campaigns = r.All.Count }));
 app.MapPanoramixApi();
+app.MapConfigApi();
 app.MapHub<CampaignHub>("/hubs/campaigns");
 app.MapFallbackToFile("index.html"); // rutas de la aplicacion Vue
 

@@ -42,6 +42,12 @@ public sealed class CampaignOptions
     /// <summary>Nombre visible en la web.</summary>
     public string DisplayName { get; set; } = "";
 
+    /// <summary>
+    /// Carpeta de la campania en Predictivo (variable "campaign" del original). Ej: "citisofom".
+    /// Se agrega al final de dialerprefix, click2dialprefix y allocate_911. Vacio = se usa Id.
+    /// </summary>
+    public string PredictivoCampaign { get; set; } = "";
+
     /// <summary>Numero de campania que se manda como r2 a Predictivo (campaignNumber).</summary>
     public string CampaignNumber { get; set; } = "1";
 
@@ -67,8 +73,24 @@ public sealed class CampaignOptions
     /// <summary>Id del nodo de Asterisk (asterisknodeid).</summary>
     public string AsteriskNodeId { get; set; } = "";
 
-    /// <summary>Nombre de la conexion AMI (seccion "Asterisk:Servers") que usa esta campania.</summary>
-    public string AsteriskServer { get; set; } = "default";
+    /// <summary>
+    /// (Compatibilidad) Nombre de una conexion en "AsteriskServers" de appsettings.
+    /// Solo se usa la primera vez para llenar AsteriskHost, puertos y usuario.
+    /// </summary>
+    public string AsteriskServer { get; set; } = "";
+
+    /// <summary>IP del Asterisk (asteriskNodeIP). Ej: "172.43.62.140".</summary>
+    public string AsteriskHost { get; set; } = "";
+    public int AsteriskEventsPort { get; set; } = 5038;
+    /// <summary>Puerto de comandos (puertoProxy en el original: 5039).</summary>
+    public int AsteriskCommandsPort { get; set; } = 5039;
+    /// <summary>Usuario AMI (usrPredictivo).</summary>
+    public string AsteriskUser { get; set; } = "";
+    /// <summary>Contrasena AMI (passwdPredictivo). Nunca se muestra en la web.</summary>
+    public string AsteriskSecret { get; set; } = "";
+
+    /// <summary>Gateways SIP, solo informativo (gwSIP). Ej: "62.130 DIR &amp; 62.135 DIR".</summary>
+    public string GatewayInfo { get; set; } = "";
 
     public TrunkOptions Carrier1 { get; set; } = new();
     public TrunkOptions Carrier2 { get; set; } = new();
@@ -113,27 +135,73 @@ public sealed class CampaignOptions
 
     // ---------------- Derivados (no se configuran) ----------------
 
-    public string DialerLinkUrl => Combine(DialerLinkBaseUrl, Id);
-    public string Click2DialUrl => Combine(Click2DialBaseUrl, Id);
-    public string AllocateUrl => Combine(AllocateBaseUrl, Id);
+    /// <summary>Carpeta efectiva en Predictivo.</summary>
+    public string PredictivoFolder => string.IsNullOrWhiteSpace(PredictivoCampaign) ? Id : PredictivoCampaign.Trim();
+
+    public string DialerLinkUrl => Combine(DialerLinkBaseUrl, PredictivoFolder);
+    public string Click2DialUrl => Combine(Click2DialBaseUrl, PredictivoFolder);
+    public string AllocateUrl => Combine(AllocateBaseUrl, PredictivoFolder);
+
+    /// <summary>Llave de la conexion AMI: campanias con el mismo Asterisk y usuario comparten conexion.</summary>
+    public string AmiKey => $"{AsteriskHost.Trim()}|{AsteriskEventsPort}|{AsteriskCommandsPort}|{AsteriskUser}";
+
+    public CampaignOptions Clone()
+    {
+        var c = (CampaignOptions)MemberwiseClone();
+        c.Carrier1 = new TrunkOptions { Prefix = Carrier1.Prefix, Suffix = Carrier1.Suffix };
+        c.Carrier2 = new TrunkOptions { Prefix = Carrier2.Prefix, Suffix = Carrier2.Suffix };
+        return c;
+    }
 
     private static string Combine(string baseUrl, string id) =>
         baseUrl.TrimEnd('/') + "/" + id.Trim('/') + "/";
 
-    /// <summary>Valida lo minimo para arrancar. Devuelve la lista de errores (vacia = OK).</summary>
-    public IReadOnlyList<string> Validate()
+    /// <summary>
+    /// Valida la configuracion. Devuelve la lista de errores en espanol (vacia = OK).
+    /// <paramref name="requireAsterisk"/> = false en modo simulacion.
+    /// </summary>
+    public IReadOnlyList<string> Validate(bool requireAsterisk = true)
     {
         var errors = new List<string>();
-        if (string.IsNullOrWhiteSpace(Id)) errors.Add("Id es obligatorio.");
-        if (string.IsNullOrWhiteSpace(DialerLinkBaseUrl)) errors.Add($"{Id}: DialerLinkBaseUrl es obligatorio.");
-        if (string.IsNullOrWhiteSpace(Click2DialBaseUrl)) errors.Add($"{Id}: Click2DialBaseUrl es obligatorio.");
-        if (string.IsNullOrWhiteSpace(AllocateBaseUrl)) errors.Add($"{Id}: AllocateBaseUrl es obligatorio.");
-        if (string.IsNullOrWhiteSpace(AsteriskNodeId)) errors.Add($"{Id}: AsteriskNodeId es obligatorio.");
-        if (MaxLines <= 0) errors.Add($"{Id}: MaxLines debe ser mayor a 0.");
-        if (MaxRingingSeconds is < 19 or > 32) errors.Add($"{Id}: MaxRingingSeconds debe estar entre 19 y 32.");
-        if (UseTomcatPreAvail && string.IsNullOrWhiteSpace(TomcatBaseUrl)) errors.Add($"{Id}: TomcatBaseUrl es obligatorio con UseTomcatPreAvail.");
+        var name = string.IsNullOrWhiteSpace(Id) ? "(sin id)" : Id;
+
+        if (!IsSlug(Id)) errors.Add("Id: de 2 a 40 letras minusculas, numeros, guion o guion bajo (ej. citisofom).");
+        if (!string.IsNullOrWhiteSpace(PredictivoCampaign) && !IsSlug(PredictivoCampaign.Trim(), allowUpper: true))
+            errors.Add($"{name}: campaign solo puede tener letras, numeros, guion o guion bajo.");
+        if (!IsHttpUrl(DialerLinkBaseUrl)) errors.Add($"{name}: dialerprefix debe ser una URL http:// o https:// valida.");
+        if (!IsHttpUrl(Click2DialBaseUrl)) errors.Add($"{name}: click2dialprefix debe ser una URL http:// o https:// valida.");
+        if (!IsHttpUrl(AllocateBaseUrl)) errors.Add($"{name}: servidor de precarga debe ser una URL http:// o https:// valida.");
+        if (string.IsNullOrWhiteSpace(AsteriskNodeId) || !AsteriskNodeId.Trim().All(char.IsDigit))
+            errors.Add($"{name}: asterisknodeid debe ser un numero.");
+        if (string.IsNullOrWhiteSpace(CampaignNumber)) errors.Add($"{name}: numero de campania (r2) es obligatorio.");
+        if (requireAsterisk)
+        {
+            if (!IsHost(AsteriskHost)) errors.Add($"{name}: asteriskNodeIP debe ser una IP o nombre de servidor valido.");
+            if (AsteriskEventsPort is < 1 or > 65535) errors.Add($"{name}: puerto de eventos invalido.");
+            if (AsteriskCommandsPort is < 1 or > 65535) errors.Add($"{name}: puerto de comandos invalido.");
+        }
+        if (Carrier1.Suffix.Contains(' ') || Carrier2.Suffix.Contains(' ')) errors.Add($"{name}: las troncales no llevan espacios.");
+        if (string.IsNullOrWhiteSpace(Carrier1.Prefix) || string.IsNullOrWhiteSpace(Carrier2.Prefix))
+            errors.Add($"{name}: la tecnologia de marcado (ej. SIP/) es obligatoria.");
+        if (MaxLines is < 1 or > 2000) errors.Add($"{name}: maximo de lineas debe estar entre 1 y 2000.");
+        if (MaxValidation < 0 || MaxValidation >= MaxLines) errors.Add($"{name}: lineas de validacion debe ser menor al maximo de lineas.");
+        if (InterDialingDelayMs is < 0 or > 5000) errors.Add($"{name}: retardo entre llamadas debe estar entre 0 y 5000 ms.");
+        if (AmdDelayDeliverySeconds is < 0 or > 10) errors.Add($"{name}: retardo de entrega debe estar entre 0 y 10 s.");
+        if (MaxRingingSeconds is < 19 or > 32) errors.Add($"{name}: timbrado maximo debe estar entre 19 y 32 segundos.");
+        if (UseTomcatPreAvail && !IsHttpUrl(TomcatBaseUrl)) errors.Add($"{name}: falta la URL de Tomcat.");
         return errors;
     }
+
+    private static bool IsSlug(string? s, bool allowUpper = false) =>
+        !string.IsNullOrEmpty(s) && s.Length is >= 2 and <= 40 &&
+        s.All(c => (c is >= 'a' and <= 'z') || (allowUpper && c is >= 'A' and <= 'Z') || char.IsAsciiDigit(c) || c is '-' or '_');
+
+    private static bool IsHttpUrl(string? s) =>
+        Uri.TryCreate(s?.Trim(), UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps)
+        && string.IsNullOrEmpty(u.Query);
+
+    private static bool IsHost(string? s) =>
+        !string.IsNullOrWhiteSpace(s) && Uri.CheckHostName(s.Trim()) != UriHostNameType.Unknown;
 }
 
 /// <summary>Conexion AMI. Usuario y contrasena NO van en el codigo: van en secretos o variables de entorno.</summary>

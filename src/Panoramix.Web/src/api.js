@@ -93,6 +93,11 @@ export async function watch(campaignId) {
   if (c.state === signalR.HubConnectionState.Connected) await c.invoke('Watch', campaignId)
 }
 
+export async function refreshList() {
+  const c = await connectLive()
+  if (c.state === signalR.HubConnectionState.Connected) await c.invoke('SubscribeList').catch(() => {})
+}
+
 export async function unwatch(campaignId) {
   if (connection?.state === signalR.HubConnectionState.Connected) await connection.invoke('Unwatch', campaignId).catch(() => {})
 }

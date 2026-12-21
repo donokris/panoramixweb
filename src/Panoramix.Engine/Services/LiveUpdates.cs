@@ -52,6 +52,15 @@ public sealed class CampaignHub(CampaignRegistry registry, UserStore users) : Hu
         await Groups.AddToGroupAsync(Context.ConnectionId, Group(campaignId));
     }
 
+    /// <summary>Vuelve a suscribirse a la lista (despues de crear una campania nueva).</summary>
+    public async Task SubscribeList()
+    {
+        var user = users.Find(Context.User?.Identity?.Name ?? "");
+        if (user is null || !user.Active) return;
+        foreach (var e in registry.All.Where(e => user.CanSee(e.Id)))
+            await Groups.AddToGroupAsync(Context.ConnectionId, ListGroup(e.Id));
+    }
+
     public Task Unwatch(string campaignId) => Groups.RemoveFromGroupAsync(Context.ConnectionId, Group(campaignId));
 
     public static string ListGroup(string id) => "list:" + id.ToLowerInvariant();

@@ -11,6 +11,7 @@ const actionText = {
   balanceo: 'Balanceo', grabadora: 'Grabadora', 'reset-contestacion': 'Reset contestación', login: 'Entró',
   'login-fallido': 'Intento fallido de entrada', 'cambio-contrasena': 'Cambió su contraseña', 'crear-usuario': 'Creó usuario',
   'editar-usuario': 'Editó usuario', 'borrar-usuario': 'Borró usuario',
+  parametro: 'Cambió parámetro', 'crear-campania': 'Creó campaña', 'borrar-campania': 'Borró campaña',
 }
 
 async function load() {

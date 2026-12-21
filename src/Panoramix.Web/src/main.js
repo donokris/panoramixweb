@@ -8,6 +8,8 @@ import CampaignView from './views/CampaignView.vue'
 import UsersView from './views/UsersView.vue'
 import AuditView from './views/AuditView.vue'
 import AccountView from './views/AccountView.vue'
+import ConfigListView from './views/ConfigListView.vue'
+import ConfigEditView from './views/ConfigEditView.vue'
 import './styles.css'
 
 const router = createRouter({
@@ -19,6 +21,9 @@ const router = createRouter({
     { path: '/bitacora', component: AuditView, meta: { control: true } },
     { path: '/usuarios', component: UsersView, meta: { admin: true } },
     { path: '/cuenta', component: AccountView },
+    { path: '/parametros', component: ConfigListView, meta: { control: true } },
+    { path: '/parametros/nueva', component: ConfigEditView, meta: { admin: true } },
+    { path: '/parametros/:id', component: ConfigEditView, props: true, meta: { control: true } },
     { path: '/:rest(.*)*', redirect: '/' },
   ],
 })

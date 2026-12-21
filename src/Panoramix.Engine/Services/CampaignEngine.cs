@@ -91,6 +91,14 @@ public sealed class CampaignEngine
     }
 
     public string Id => _o.Id;
+
+    /// <summary>Detenida y sin llamadas en curso: se puede reconfigurar o borrar sin afectar a nadie.</summary>
+    public bool IsIdle { get { lock (_gate) return !Controls.Enabled && _calls.Count == 0; } }
+
+    public int ActiveCallCount { get { lock (_gate) return _calls.Count; } }
+
+    /// <summary>Deja de escuchar los eventos de Asterisk (al reemplazar o borrar la campania).</summary>
+    public void Detach() => _ami.EventReceived -= OnAmiEvent;
     public CampaignOptions Options => _o;
     public CampaignControls Controls { get; }
     public CampaignCounters Counters { get; } = new();

@@ -13,7 +13,8 @@ Predictivo (PHP) se usa tal cual, por sus mismos endpoints.
 | --- | --- | --- |
 | Campañas | Tarjetas con contestación, disponibles, activas y sin agente de cada campaña, en vivo | Todos (solo sus campañas) |
 | Campaña | Lo que era la ventana de Panoramix: iniciar/detener, crucero, overdial, colgador, balanceo de carriers, grabadora, reset, contadores, gráfica de contestación, llamadas y agentes | Ver: todos · Cambiar: Supervisor y Admin |
-| Bitácora | Quién cambió qué y cuándo | Supervisor y Admin |
+| Parámetros | Lo que antes eran constantes en `panoramix.vb`: `campaign`, `dialerprefix`, `click2dialprefix`, `asterisknodeid`, `asteriskNodeIP`, `precarga_server`, `centroPrecarga`, `gwSIP`, `cadenaMarcadoTrk`, `cadenaMarcadoTrk2`, `campaniaCtroCosto`, usuario y contraseña AMI, líneas, modo de marcación, etc. Crear y borrar campañas | Ver: Supervisor y Admin · Cambiar: Admin |
+| Bitácora | Quién cambió qué y cuándo, incluido cada parámetro (valor anterior → nuevo) | Supervisor y Admin |
 | Usuarios | Alta, baja, rol, campañas asignadas, activar/desactivar, cambio de contraseña | Admin |
 | Mi cuenta | Cambiar la propia contraseña | Todos |
 
@@ -53,12 +54,13 @@ src/Panoramix.Core/          Lógica pura, sin red (se puede probar sin Asterisk
 src/Panoramix.Web/           Pantallas en Vue 3 (se compilan a src/Panoramix.Engine/wwwroot)
 src/Panoramix.Engine/        Servicio que corre siempre y sirve la web
   Api/Endpoints.cs           API: sesión, controles de campaña, bitácora, usuarios
+  Api/ConfigEndpoints.cs     API del módulo de parámetros
   Security/Users.cs          Usuarios, roles y contraseñas
   Services/LiveUpdates.cs    Tiempo real (SignalR) e histórico de la última hora
   Simulation/                Asterisk y Predictivo simulados
   Infrastructure/            Conexión AMI (5038/5039) y cliente HTTP de Predictivo
   Services/CampaignEngine.cs Port de los 7 hilos de DialerEngine para UNA campaña
-  Services/EngineHost.cs     Arranca todas las campañas configuradas
+  Services/EngineHost.cs     Arranca las campañas; CampaignManager las agrega, cambia o quita en caliente
   appsettings.json           Configuración de servidores y campañas
 tests/Panoramix.Tests/       Pruebas (reglas, correcciones y una simulación completa)
 deploy/panoramix.service     Unidad de systemd para Debian 13
@@ -96,17 +98,29 @@ Se pueden pasar a xUnit sin cambiar su contenido.
 
 ## Configurar
 
-Todo está en `src/Panoramix.Engine/appsettings.json`, sección `Panoramix`:
+Los parámetros de cada campaña se cambian **desde la web**, en *Parámetros*, sin recompilar. Se guardan en
+`campaigns.json` dentro de `Panoramix:DataDirectory` (permisos 600, porque guarda la contraseña AMI).
 
-- `AsteriskServers`: una entrada por conmutador. Varias campañas pueden compartir una.
-- `Campaigns`: una entrada por campaña o producto. El ejemplo `citisofom` tiene los valores del build *CITI SOFOM SJR2 1.3*.
+Reglas del módulo de parámetros:
 
-**Usuario y contraseña de AMI no van en el archivo.** Se pasan por variables de entorno:
+- Solo un **Admin** cambia parámetros; un Supervisor los ve.
+- Se guardan **solo con la campaña detenida y sin llamadas en curso**. Si está marcando, la pantalla lo avisa y
+  habilita *Guardar* sola cuando terminan las llamadas.
+- Cada campo valida su formato (URLs con `http://`, IP válida, nodo numérico, troncales sin espacios, rangos).
+- La contraseña AMI se puede escribir pero nunca se muestra ni se escribe en la bitácora.
+- Las URLs de Predictivo se ponen **sin la campaña al final**: se agrega sola con el campo `campaign`.
+  La pantalla muestra en vivo cómo quedan `allocatecall.php`, `requestcallid.php`, `pre_avail.php` y los canales.
+
+`src/Panoramix.Engine/appsettings.json` solo se usa **la primera vez** (cuando todavía no existe `campaigns.json`)
+para llenar las campañas iniciales. El ejemplo `citisofom` tiene los valores del build *CITI SOFOM SJR2 1.3*.
+El usuario y contraseña AMI de esa primera carga pueden venir de variables de entorno:
 
 ```bash
 Panoramix__AsteriskServers__nodo1030__Username=...
 Panoramix__AsteriskServers__nodo1030__Secret=...
 ```
+
+Después se cambian en *Parámetros → Asterisk*.
 
 Las campañas arrancan **detenidas**; alguien con rol Supervisor o Admin las inicia desde la web.
 

@@ -106,7 +106,8 @@ const ringingOptions = [19, 20, 22, 24, 26, 28, 30, 32]
     </div>
 
     <div v-if="showInfo && info" class="card info small">
-      <span>Nodo {{ info.asteriskNodeId }} ({{ info.asteriskServer }})</span>
+      <span>Nodo {{ info.asteriskNodeId }} · Asterisk {{ info.asteriskHost }}</span><span>Predictivo: {{ info.predictivo }}</span>
+      <span v-if="info.gateways">Gateways: {{ info.gateways }}</span>
       <span>Carrier 1: {{ info.carrier1 }}</span><span>Carrier 2: {{ info.carrier2 }}</span>
       <span>Canales: {{ info.maxLines }}</span><span>Centro: {{ info.center }}</span><span>Centro de costo: {{ info.costCenter }}</span>
       <span>Modo: {{ info.dialMode }}</span><span>Retardo entre llamadas: {{ info.interDialingDelayMs }} ms</span>
